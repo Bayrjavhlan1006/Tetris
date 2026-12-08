@@ -1,6 +1,6 @@
 "use client";
 
-import { PIECE_COLORS, type PieceTemplate } from "@/lib/tetris";
+import { MAX_SHAPE_SIZE, PIECE_COLORS, type PieceTemplate } from "@/lib/tetris";
 
 type PiecePreviewProps = {
   label: string;
@@ -8,7 +8,8 @@ type PiecePreviewProps = {
   dimmed?: boolean;
 };
 
-const SIZE = 4;
+// Big enough for the largest shape (the 5-long bar).
+const SIZE = Math.max(4, MAX_SHAPE_SIZE);
 
 export function PiecePreview({ label, piece, dimmed = false }: PiecePreviewProps) {
   const grid = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
@@ -31,7 +32,7 @@ export function PiecePreview({ label, piece, dimmed = false }: PiecePreviewProps
     <div className="rounded-md bg-slate-900/80 p-3">
       <div className="text-sm text-slate-400">{label}</div>
       <div
-        className="mx-auto mt-2 grid w-20 gap-[2px]"
+        className="mx-auto mt-2 grid w-24 gap-[2px]"
         style={{ gridTemplateColumns: `repeat(${SIZE}, minmax(0, 1fr))`, opacity: dimmed ? 0.4 : 1 }}
       >
         {grid.flatMap((row, y) =>

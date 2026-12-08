@@ -72,22 +72,15 @@ export function TetrisGame({ enabled: enabledProp, onStateChange, extras = false
 
       const rotated = rotateClockwise(prev.current.shape);
 
-      if (!collides(prev.board, prev.current, 0, 0, rotated)) {
-        return { ...prev, current: { ...prev.current, shape: rotated } };
-      }
-
-      if (!collides(prev.board, prev.current, -1, 0, rotated)) {
-        return {
-          ...prev,
-          current: { ...prev.current, x: prev.current.x - 1, shape: rotated },
-        };
-      }
-
-      if (!collides(prev.board, prev.current, 1, 0, rotated)) {
-        return {
-          ...prev,
-          current: { ...prev.current, x: prev.current.x + 1, shape: rotated },
-        };
+      // Try in place, then nudge sideways (and up) so long shapes can rotate next to walls.
+      const kicks: Array<[number, number]> = [[0, 0], [-1, 0], [1, 0], [-2, 0], [2, 0], [0, -1]];
+      for (const [dx, dy] of kicks) {
+        if (!collides(prev.board, prev.current, dx, dy, rotated)) {
+          return {
+            ...prev,
+            current: { ...prev.current, x: prev.current.x + dx, y: prev.current.y + dy, shape: rotated },
+          };
+        }
       }
 
       return prev;
