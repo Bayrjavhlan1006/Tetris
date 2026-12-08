@@ -23,18 +23,24 @@ export function TetrisBoard({ board, className = "", compact = false }: TetrisBo
       }}
     >
       {board.flatMap((row, y) =>
-        row.map((cell, x) => (
-          <div
-            key={`${x}-${y}`}
-            className="rounded-sm"
-            style={{
-              backgroundColor: PIECE_COLORS[cell] ?? PIECE_COLORS[0],
-              boxShadow: cell
-                ? "inset 0 0 0 1px rgba(255,255,255,0.18)"
-                : "inset 0 0 0 1px rgba(148,163,184,0.12)",
-            }}
-          />
-        )),
+        row.map((cell, x) => {
+          const ghost = cell < 0;
+          const color = PIECE_COLORS[Math.abs(cell)] ?? PIECE_COLORS[0];
+          return (
+            <div
+              key={`${x}-${y}`}
+              className="rounded-sm"
+              style={{
+                backgroundColor: ghost ? `${color}26` : color,
+                boxShadow: ghost
+                  ? `inset 0 0 0 1px ${color}b3`
+                  : cell
+                    ? "inset 0 0 0 1px rgba(255,255,255,0.18)"
+                    : "inset 0 0 0 1px rgba(148,163,184,0.12)",
+              }}
+            />
+          );
+        }),
       )}
     </div>
   );
