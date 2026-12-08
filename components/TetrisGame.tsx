@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   buildInitialState,
   collides,
@@ -11,20 +11,49 @@ import {
   toBroadcastState,
   type BroadcastState,
   type GameState,
+  type GarbageAttack,
 } from "@/lib/tetris";
 import { TetrisBoard } from "@/components/TetrisBoard";
+
+export type TetrisGameHandle = {
+  /** Queue garbage; it rises from the bottom when the current piece locks. */
+  addGarbage: (attack: GarbageAttack) => void;
+};
 
 type TetrisGameProps = {
   enabled: boolean;
   onStateChange?: (state: BroadcastState) => void;
+  /** Called once per line clear with how many lines were cleared at once (1-4). */
+  onLinesCleared?: (cleared: number) => void;
+  /** Multiplayer turns this off: a match can't be restarted by one player. */
+  allowRestart?: boolean;
+  /** Shown on top of the board, e.g. a countdown or the match result. */
+  overlay?: ReactNode;
+  ref?: Ref<TetrisGameHandle>;
 };
 
-export function TetrisGame({ enabled, onStateChange }: TetrisGameProps) {
+export function TetrisGame({ enabled, onStateChange, onLinesCleared, allowRestart = true, overlay, ref }: TetrisGameProps) {
   const [game, setGame] = useState<GameState>(() => buildInitialState());
+  const reportedClears = useRef(0);
+
+  useImperativeHandle(ref, () => ({
+    addGarbage: (attack: GarbageAttack) => {
+      setGame((prev) => {
+        if (prev.gameOver) {
+          return prev;
+        }
+        return { ...prev, pendingGarbage: [...prev.pendingGarbage, attack] };
+      });
+    },
+  }), []);
 
   const restart = useCallback(() => {
+    if (!allowRestart) {
+      return;
+    }
+    reportedClears.current = 0;
     setGame(buildInitialState());
-  }, []);
+  }, [allowRestart]);
 
   const move = useCallback((dx: number) => {
     setGame((prev) => {
@@ -150,6 +179,21 @@ export function TetrisGame({ enabled, onStateChange }: TetrisGameProps) {
   }, [enabled, hardDrop, move, restart, rotate, softDrop]);
 
   const displayBoard = getDisplayBoard(game.board, game.current);
+  const incomingGarbage = game.pendingGarbage.reduce((sum, attack) => sum + attack.rows, 0);
+
+  useEffect(() => {
+    if (game.clearLog.length < reportedClears.current) {
+      reportedClears.current = 0;
+    }
+    if (!onLinesCleared) {
+      reportedClears.current = game.clearLog.length;
+      return;
+    }
+    for (let i = reportedClears.current; i < game.clearLog.length; i += 1) {
+      onLinesCleared(game.clearLog[i]);
+    }
+    reportedClears.current = game.clearLog.length;
+  }, [game.clearLog, onLinesCleared]);
 
   useEffect(() => {
     if (!onStateChange || !enabled) {
@@ -161,16 +205,19 @@ export function TetrisGame({ enabled, onStateChange }: TetrisGameProps) {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 lg:flex-row lg:items-start lg:justify-center">
-      <section className="glass rounded-xl p-3">
+      <section className="glass relative rounded-xl p-3">
         <TetrisBoard board={displayBoard} />
+        {overlay ? (
+          <div className="absolute inset-3 flex items-center justify-center rounded-md bg-slate-950/70 text-center">{overlay}</div>
+        ) : null}
       </section>
 
       <aside className="glass w-full rounded-xl p-5 lg:max-w-xs">
         <h1 className="text-2xl font-bold tracking-tight">Tetris</h1>
         <p className="mt-1 text-sm text-slate-200">
-          Arrow keys move. Up rotates. Space hard-drops. R restarts.
+          Arrow keys move. Up rotates. Space hard-drops.{allowRestart ? " R restarts." : ""}
           <br />
-          Сум: хөдөлнө. Дээш: эргүүлнэ. Space: шууд унагана. R: дахин эхлүүлнэ.
+          Сум: хөдөлнө. Дээш: эргүүлнэ. Space: шууд унагана.{allowRestart ? " R: дахин эхлүүлнэ." : ""}
         </p>
 
         <div className="mt-4 grid grid-cols-3 gap-3 text-sm">
@@ -188,9 +235,15 @@ export function TetrisGame({ enabled, onStateChange }: TetrisGameProps) {
           </div>
         </div>
 
+        {incomingGarbage > 0 && !game.gameOver ? (
+          <p className="mt-4 rounded-md border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
+            Incoming: {incomingGarbage} garbage row{incomingGarbage === 1 ? "" : "s"} | Хог мөр ирж байна: {incomingGarbage}
+          </p>
+        ) : null}
+
         {game.gameOver ? (
           <p className="mt-4 rounded-md border border-red-500/50 bg-red-500/10 px-3 py-2 text-sm text-red-200">
-            Game over. Press R or Restart. | Тоглоом дууслаа.
+            {allowRestart ? "Game over. Press R or Restart." : "You are out."} | Тоглоом дууслаа.
           </p>
         ) : null}
 
@@ -210,9 +263,11 @@ export function TetrisGame({ enabled, onStateChange }: TetrisGameProps) {
           <button type="button" onClick={hardDrop} className="btn-soft rounded-md bg-cyan-400 px-3 py-2 font-medium text-slate-950 hover:bg-cyan-300">
             Hard Drop | Шууд
           </button>
-          <button type="button" onClick={restart} className="btn-soft rounded-md bg-emerald-400 px-3 py-2 font-medium text-slate-950 hover:bg-emerald-300">
-            Restart | Дахин
-          </button>
+          {allowRestart ? (
+            <button type="button" onClick={restart} className="btn-soft rounded-md bg-emerald-400 px-3 py-2 font-medium text-slate-950 hover:bg-emerald-300">
+              Restart | Дахин
+            </button>
+          ) : null}
         </div>
       </aside>
     </div>
