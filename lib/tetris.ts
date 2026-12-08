@@ -20,6 +20,15 @@ export type GameState = {
   lines: number;
   level: number;
   gameOver: boolean;
+  /** Every line clear this game (1-4 lines each), in order. Multiplayer reports these as attacks. */
+  clearLog: number[];
+  /** Garbage waiting to rise from the bottom when the next piece locks. */
+  pendingGarbage: GarbageAttack[];
+};
+
+export type GarbageAttack = {
+  rows: number;
+  hole: number;
 };
 
 export type BroadcastState = {
@@ -42,7 +51,10 @@ export const PIECE_COLORS = [
   "#22c55e",
   "#a855f7",
   "#ef4444",
+  "#64748b",
 ];
+
+export const GARBAGE_CELL = 8;
 
 const TETROMINOES: PieceTemplate[] = [
   { id: 1, shape: [[1, 1, 1, 1]] },
@@ -126,6 +138,8 @@ export function buildInitialState(): GameState {
     lines: 0,
     level: 1,
     gameOver: false,
+    clearLog: [],
+    pendingGarbage: [],
   };
 }
 
@@ -200,9 +214,40 @@ export function dropInterval(level: number): number {
   return Math.max(90, 700 - (level - 1) * 55);
 }
 
+/**
+ * Pushes garbage rows up from the bottom. Each row is full except for one hole.
+ * Returns toppedOut=true if any filled cell was pushed off the top.
+ */
+export function addGarbageRows(board: Matrix, attacks: GarbageAttack[]): { board: Matrix; toppedOut: boolean } {
+  let next = board;
+  let toppedOut = false;
+
+  for (const attack of attacks) {
+    const rows = Math.max(0, Math.min(ROWS, Math.floor(attack.rows)));
+    if (rows === 0) {
+      continue;
+    }
+    const hole = Math.max(0, Math.min(COLS - 1, Math.floor(attack.hole)));
+    const removed = next.slice(0, rows);
+    if (removed.some((row) => row.some((cell) => cell !== 0))) {
+      toppedOut = true;
+    }
+    const garbage = Array.from({ length: rows }, () =>
+      Array.from({ length: COLS }, (_, x) => (x === hole ? 0 : GARBAGE_CELL)),
+    );
+    next = [...next.slice(rows), ...garbage];
+  }
+
+  return { board: next, toppedOut };
+}
+
 export function lockCurrentPiece(state: GameState): GameState {
   const merged = mergePiece(state.board, state.current);
-  const { board, cleared } = clearCompletedLines(merged);
+  const clearedResult = clearCompletedLines(merged);
+  const cleared = clearedResult.cleared;
+  const garbageResult = addGarbageRows(clearedResult.board, state.pendingGarbage);
+  const board = garbageResult.board;
+  const clearLog = cleared > 0 ? [...state.clearLog, cleared] : state.clearLog;
 
   const totalLines = state.lines + cleared;
   const level = Math.floor(totalLines / 10) + 1;
@@ -211,7 +256,7 @@ export function lockCurrentPiece(state: GameState): GameState {
   const nextCurrent = createPieceFromTemplate(state.next);
   const newNext = randomTemplate();
 
-  if (collides(board, nextCurrent)) {
+  if (garbageResult.toppedOut || collides(board, nextCurrent)) {
     return {
       ...state,
       board,
@@ -219,6 +264,8 @@ export function lockCurrentPiece(state: GameState): GameState {
       lines: totalLines,
       level,
       gameOver: true,
+      clearLog,
+      pendingGarbage: [],
     };
   }
 
@@ -230,6 +277,8 @@ export function lockCurrentPiece(state: GameState): GameState {
     score,
     lines: totalLines,
     level,
+    clearLog,
+    pendingGarbage: [],
   };
 }
 
