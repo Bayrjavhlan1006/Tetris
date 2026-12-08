@@ -41,7 +41,7 @@ export default function SinglePlayerPage() {
         </div>
       </div>
 
-      <TetrisGame enabled />
+      <TetrisGame enabled extras pausable />
     </main>
   );
 }

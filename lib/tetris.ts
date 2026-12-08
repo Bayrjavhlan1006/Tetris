@@ -16,6 +16,8 @@ export type GameState = {
   board: Matrix;
   current: Piece;
   next: PieceTemplate;
+  hold: PieceTemplate | null;
+  canHold: boolean;
   score: number;
   lines: number;
   level: number;
@@ -104,6 +106,11 @@ function randomTemplate(): PieceTemplate {
   return { id: piece.id, shape: cloneMatrix(piece.shape) };
 }
 
+function templateById(id: number): PieceTemplate {
+  const piece = TETROMINOES.find((t) => t.id === id) ?? TETROMINOES[0];
+  return { id: piece.id, shape: cloneMatrix(piece.shape) };
+}
+
 function createPieceFromTemplate(template: PieceTemplate): Piece {
   const x = Math.floor(COLS / 2) - Math.ceil(template.shape[0].length / 2);
   return {
@@ -122,6 +129,8 @@ export function buildInitialState(): GameState {
     board: createEmptyBoard(),
     current: createPieceFromTemplate(first),
     next,
+    hold: null,
+    canHold: true,
     score: 0,
     lines: 0,
     level: 1,
@@ -227,14 +236,61 @@ export function lockCurrentPiece(state: GameState): GameState {
     board,
     current: nextCurrent,
     next: newNext,
+    canHold: true,
     score,
     lines: totalLines,
     level,
   };
 }
 
-export function getDisplayBoard(board: Matrix, current: Piece): Matrix {
+export function getGhostY(board: Matrix, piece: Piece): number {
+  let y = piece.y;
+  while (!collides(board, { ...piece, y }, 0, 1)) {
+    y += 1;
+  }
+  return y;
+}
+
+// Swap the falling piece with the held one (or with the next piece if nothing is held).
+// Allowed once per piece; the held piece always comes back in its spawn rotation.
+export function holdCurrentPiece(state: GameState): GameState {
+  if (!state.canHold || state.gameOver) {
+    return state;
+  }
+
+  const held = templateById(state.current.id);
+  const incoming = state.hold ?? state.next;
+  const nextCurrent = createPieceFromTemplate(incoming);
+
+  if (collides(state.board, nextCurrent)) {
+    return state;
+  }
+
+  return {
+    ...state,
+    current: nextCurrent,
+    hold: held,
+    next: state.hold ? state.next : randomTemplate(),
+    canHold: false,
+  };
+}
+
+// Ghost cells are written as negative piece ids so the board can draw them as outlines.
+export function getDisplayBoard(board: Matrix, current: Piece, showGhost = false): Matrix {
   const view = board.map((row) => [...row]);
+
+  if (showGhost) {
+    const ghostY = getGhostY(board, current);
+    current.shape.forEach((row, y) => {
+      row.forEach((value, x) => {
+        const boardY = ghostY + y;
+        const boardX = current.x + x;
+        if (value !== 0 && boardY >= 0 && boardY < ROWS && view[boardY][boardX] === 0) {
+          view[boardY][boardX] = -value;
+        }
+      });
+    });
+  }
 
   current.shape.forEach((row, y) => {
     row.forEach((value, x) => {
